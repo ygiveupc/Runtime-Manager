@@ -17,6 +17,10 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        // 让右侧下载面板的内容初始就完整可见；小屏时贴合可用高度，避免窗口超出屏幕
+        var workHeight = SystemParameters.WorkArea.Height;
+        var desired = 810d;
+        Height = Math.Max(MinHeight, Math.Min(desired, workHeight - 24));
         UpdateFooter();
     }
 
