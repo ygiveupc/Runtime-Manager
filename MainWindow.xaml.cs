@@ -12,6 +12,7 @@ public partial class MainWindow : Window
         JdkView.StatusChanged += (_, _) => UpdateFooter();
         NodeView.StatusChanged += (_, _) => UpdateFooter();
         DbView.StatusChanged += (_, _) => UpdateFooter();
+        ToolView.StatusChanged += (_, _) => UpdateFooter();
         Loaded += MainWindow_Loaded;
     }
 
@@ -26,15 +27,20 @@ public partial class MainWindow : Window
 
     private void Tab_Checked(object sender, RoutedEventArgs e)
     {
-        if (JdkView == null || NodeView == null || DbView == null) return;
+        if (JdkView == null || NodeView == null || DbView == null || ToolView == null) return;
         var nodeTab = sender == NodeTab;
         var dbTab = sender == DbTab;
-        JdkView.Visibility = nodeTab || dbTab ? Visibility.Collapsed : Visibility.Visible;
+        var toolTab = sender == ToolTab;
+        var other = nodeTab || dbTab || toolTab;
+        JdkView.Visibility = other ? Visibility.Collapsed : Visibility.Visible;
         NodeView.Visibility = nodeTab ? Visibility.Visible : Visibility.Collapsed;
         DbView.Visibility = dbTab ? Visibility.Visible : Visibility.Collapsed;
-        JdkTab.Foreground = nodeTab || dbTab ? new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B)) : new SolidColorBrush(Color.FromRgb(0x4F, 0x46, 0xE5));
-        NodeTab.Foreground = nodeTab ? new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69)) : new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
-        DbTab.Foreground = dbTab ? new SolidColorBrush(Color.FromRgb(0x0E, 0x74, 0x90)) : new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+        ToolView.Visibility = toolTab ? Visibility.Visible : Visibility.Collapsed;
+        var gray = new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B));
+        JdkTab.Foreground = other ? gray : new SolidColorBrush(Color.FromRgb(0x4F, 0x46, 0xE5));
+        NodeTab.Foreground = nodeTab ? new SolidColorBrush(Color.FromRgb(0x05, 0x96, 0x69)) : gray;
+        DbTab.Foreground = dbTab ? new SolidColorBrush(Color.FromRgb(0x0E, 0x74, 0x90)) : gray;
+        ToolTab.Foreground = toolTab ? new SolidColorBrush(Color.FromRgb(0x7C, 0x3A, 0xED)) : gray;
         UpdateFooter();
     }
 
@@ -59,12 +65,22 @@ public partial class MainWindow : Window
     {
         var nodeTab = NodeTab?.IsChecked == true;
         var dbTab = DbTab?.IsChecked == true;
-        HomeLabel.Text = nodeTab ? "NODE_HOME：" : dbTab ? "数据库 HOME：" : "JAVA_HOME：";
+        var toolTab = ToolTab?.IsChecked == true;
+        HomeLabel.Text = nodeTab ? "NODE_HOME：" : dbTab ? "数据库 HOME：" : toolTab ? "工具 HOME：" : "JAVA_HOME：";
         HomeText.Text = nodeTab ? EnvConfig.GetNodeHome()
             : dbTab ? ("MYSQL_HOME=" + EnvConfig.GetMySqlHomeRaw() + "   PG_HOME=" + EnvConfig.GetPgHomeRaw())
+            : toolTab ? ("MAVEN_HOME=" + EnvConfig.GetToolHomeRaw("MAVEN_HOME") +
+                        "   REDIS_HOME=" + EnvConfig.GetToolHomeRaw("REDIS_HOME") +
+                        "   NGINX_HOME=" + EnvConfig.GetToolHomeRaw("NGINX_HOME") +
+                        "   DBEAVER_HOME=" + EnvConfig.GetToolHomeRaw("DBEAVER_HOME"))
             : EnvConfig.GetJavaHome();
         var configured = nodeTab ? EnvConfig.IsNodePathConfigured() : dbTab
             ? (EnvConfig.GetMySqlPathEntries().Count > 0 || EnvConfig.GetPgPathEntries().Count > 0)
+            : toolTab ? (EnvConfig.ReadUserPathEntries().Any(e =>
+                  e.Contains("maven", StringComparison.OrdinalIgnoreCase) ||
+                  e.Contains("redis", StringComparison.OrdinalIgnoreCase) ||
+                  e.Contains("nginx", StringComparison.OrdinalIgnoreCase) ||
+                  e.Contains("dbeaver", StringComparison.OrdinalIgnoreCase)))
             : EnvConfig.IsPathConfigured();
         PathStatus.Text = configured ? "PATH 已配置 ✓" : "PATH 未配置 ⚠";
         PathStatus.Foreground = configured

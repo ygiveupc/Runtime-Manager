@@ -32,6 +32,8 @@ public static class Uninstaller
             @"C:\Program Files\MySQL", @"C:\Program Files\PostgreSQL",
             @"C:\Program Files (x86)\MySQL", @"C:\Program Files (x86)\PostgreSQL",
             Path.Combine(home, ".jdks"),
+            Path.Combine(home, ".databases"),
+            Path.Combine(home, ".tools"),
             Path.Combine(home, ".nodes"),
             Path.Combine(home, ".nvm"),
             Path.Combine(home, ".volta"),
@@ -86,6 +88,19 @@ public static class Uninstaller
                 EnvConfig.RemoveUserValue("PG_HOME");
         }
 
+        SendToRecycleBin(full);
+    }
+
+    public static void UninstallTool(ToolInfo tool)
+    {
+        var full = Path.GetFullPath(tool.Path).TrimEnd('\\', '/');
+        ToolScanner.RemoveCustomPath(full);
+        var asset = ToolCatalog.GetAsset(tool.Kind, tool.Version);
+        var bin = string.IsNullOrEmpty(asset.BinRelative)
+            ? full
+            : Path.Combine(full, asset.BinRelative);
+        EnvConfig.RemovePathEntries(new[] { bin, full });
+        EnvConfig.RemoveToolHome(asset.HomeVar);
         SendToRecycleBin(full);
     }
 

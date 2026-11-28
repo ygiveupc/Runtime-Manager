@@ -165,6 +165,49 @@ public static class EnvConfig
         catch { return false; }
     }
 
+    // ---------- 常用工具（Maven / Redis / Nginx / DBeaver）----------
+
+    public static string? GetToolHomeRaw(string? homeVar)
+        => string.IsNullOrWhiteSpace(homeVar) ? null : ReadUserValue(homeVar);
+
+    /// <summary>切换工具：设置其 HOME（如有）并把 bin 目录置顶到用户 PATH。</summary>
+    public static void ApplyTool(ToolAsset asset, string path, IEnumerable<string> knownPaths)
+    {
+        path = path.TrimEnd('\\', '/');
+        var bin = Path.Combine(path, asset.BinRelative.TrimEnd('\\', '/'));
+        var binEntry = string.IsNullOrEmpty(asset.BinRelative) ? path : bin;
+
+        if (!string.IsNullOrWhiteSpace(asset.HomeVar))
+        {
+            WriteUserValue(asset.HomeVar, path, RegistryValueKind.String);
+            Environment.SetEnvironmentVariable(asset.HomeVar, path, EnvironmentVariableTarget.Process);
+        }
+
+        var known = new HashSet<string>(
+            knownPaths.Select(p => Path.Combine(p.TrimEnd('\\', '/'), asset.BinRelative)),
+            StringComparer.OrdinalIgnoreCase);
+        var entries = ReadUserPathEntries()
+                      .Where(e => !known.Contains(e.TrimEnd('\\', '/')) &&
+                                  !string.Equals(e.TrimEnd('\\', '/'), binEntry, StringComparison.OrdinalIgnoreCase))
+                      .ToList();
+        entries.Insert(0, binEntry);
+        WriteUserValue("Path", string.Join(";", entries), RegistryValueKind.ExpandString);
+
+        var procPath = Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Process) ?? "";
+        var procEntries = procPath.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Where(e => !known.Contains(e.Trim().TrimEnd('\\', '/')) &&
+                        !string.Equals(e.Trim().TrimEnd('\\', '/'), binEntry, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        procEntries.Insert(0, binEntry);
+        Environment.SetEnvironmentVariable("Path", string.Join(";", procEntries), EnvironmentVariableTarget.Process);
+        BroadcastEnvironmentChange();
+    }
+
+    public static void RemoveToolHome(string? homeVar)
+    {
+        if (!string.IsNullOrWhiteSpace(homeVar)) RemoveUserValue(homeVar);
+    }
+
     // ---------- 诊断 / 卸载 / 修复 支持 ----------
 
     public static List<string> ReadUserPathEntries()

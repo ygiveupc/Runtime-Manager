@@ -40,7 +40,7 @@
 
                 <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Runtime Manager" Foreground="White" FontSize="23" FontWeight="Bold"/>
-                    <TextBlock Text="JDK / Node.js 版本一站式管理 · 切换 · 下载 · 自动配置" Foreground="#DBEAFE" FontSize="12" Margin="0,4,0,0"/>
+                    <TextBlock Text="JDK / Node.js / 数据库 / 常用工具 一站式管理 · 切换 · 下载 · 自动配置" Foreground="#DBEAFE" FontSize="12" Margin="0,4,0,0"/>
                 </StackPanel>
 
                 <Border Grid.Column="2" VerticalAlignment="Center" CornerRadius="20"
@@ -69,6 +69,9 @@
                                  Margin="0,0,28,0" Padding="4,12" Checked="Tab_Checked"/>
                     <RadioButton x:Name="DbTab" Content="🗄  数据库" GroupName="RuntimeTabs"
                                  FontSize="14" FontWeight="Bold" Foreground="#64748B" Cursor="Hand"
+                                 Margin="0,0,28,0" Padding="4,12" Checked="Tab_Checked"/>
+                    <RadioButton x:Name="ToolTab" Content="🧰  工具箱" GroupName="RuntimeTabs"
+                                 FontSize="14" FontWeight="Bold" Foreground="#64748B" Cursor="Hand"
                                  Padding="4,12" Checked="Tab_Checked"/>
                 </StackPanel>
                 <Button Grid.Column="1" Content="⚙  环境检测与修复" Style="{StaticResource GhostButton}"
@@ -82,6 +85,7 @@
             <local:JdkPanel x:Name="JdkView" Visibility="Visible"/>
             <local:NodePanel x:Name="NodeView" Visibility="Collapsed"/>
             <local:DatabasePanel x:Name="DbView" Visibility="Collapsed"/>
+            <local:ToolPanel x:Name="ToolView" Visibility="Collapsed"/>
         </Grid>
 
         <!-- ===== Footer ===== -->
