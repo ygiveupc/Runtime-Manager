@@ -151,8 +151,8 @@ public static class DatabaseService
             catch { continue; }
             foreach (var p in processes)
             {
-                string? exe = null;
-                try { exe = p.MainModule?.FileName; } catch { }
+                // 用跨位数 API 读取映像路径，避免 MainModule.FileName 的权限/位数限制
+                var exe = ProcessPathHelper.GetPath(p);
                 if (!string.IsNullOrEmpty(exe) && exe.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                     result.Add(p);
                 else

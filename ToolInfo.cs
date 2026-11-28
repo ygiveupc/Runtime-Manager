@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+
 namespace JdkManager;
 
 public enum ToolKind
@@ -8,8 +11,13 @@ public enum ToolKind
     DBeaver,
 }
 
-public class ToolInfo
+public class ToolInfo : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void Notify([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
     public ToolKind Kind { get; set; }
     public string Name { get; set; } = "";
     public string Version { get; set; } = "";
@@ -23,8 +31,19 @@ public class ToolInfo
     /// <summary>是否提供「配置镜像」入口（Maven）。</summary>
     public bool CanConfigMaven { get; set; }
 
+    private bool _isRunning;
     /// <summary>服务进程是否正在运行。</summary>
-    public bool IsRunning { get; set; }
+    public bool IsRunning
+    {
+        get => _isRunning;
+        set
+        {
+            if (_isRunning == value) return;
+            _isRunning = value;
+            Notify();
+            Notify(nameof(ServiceButtonText));
+        }
+    }
 
     public string ServiceButtonText => IsRunning ? "⏹ 停止" : "▶ 启动";
 

@@ -118,7 +118,10 @@ public partial class ToolPanel : UserControl
         }
         catch (Exception ex)
         {
-            MessageBox.Show("操作失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            var text = "启动失败：" + ex.Message;
+            DownloadStatus.Text = text;
+            _tabStates[CurrentKind] = (DownloadProgress.Value, text);
+            MessageBox.Show(text, "服务操作失败", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
