@@ -122,6 +122,86 @@ public partial class DatabasePanel : UserControl
         }
     }
 
+    private async void InitDb_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not DatabaseInfo db) return;
+
+        var bin = Path.Combine(db.Path, "bin");
+        var data = Path.Combine(db.Path, "data");
+        var initExe = db.Kind == DatabaseKind.MySQL ? "mysqld.exe" : "initdb.exe";
+        if (!File.Exists(Path.Combine(bin, initExe)))
+        {
+            MessageBox.Show($"未找到 bin\\{initExe}，无法初始化。\n请确认这是有效的数据库安装目录。",
+                "无法初始化", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        var credFile = Path.Combine(db.Path, "访问信息.txt");
+        var dataHasContent = Directory.Exists(data) && Directory.EnumerateFileSystemEntries(data).Any();
+        if (File.Exists(credFile) && dataHasContent)
+        {
+            var again = MessageBox.Show("该数据库似乎已经初始化过。是否重新初始化？\n\n" +
+                "⚠ 重新初始化会删除 data 目录中的全部数据（不可恢复），请确认已备份。",
+                "重新初始化", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (again != MessageBoxResult.Yes) return;
+        }
+        else if (dataHasContent)
+        {
+            var clear = MessageBox.Show("检测到 data 目录已存在且有内容（可能是上次初始化失败的残留）。\n\n" +
+                "需要清空 data 目录后重新初始化，是否继续？\n⚠ 其中数据将被删除且不可恢复。",
+                "清理残留数据", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (clear != MessageBoxResult.Yes) return;
+        }
+
+        btn.IsEnabled = false;
+        DownloadProgress.Value = 0;
+        try
+        {
+            if (dataHasContent)
+            {
+                DownloadStatus.Text = "正在清理旧的 data 目录…";
+                await Task.Run(() =>
+                {
+                    // 仅删除 data 目录本身（位于数据库安装目录内），不触碰其他文件
+                    Directory.Delete(data, recursive: true);
+                });
+            }
+
+            // 先取值，避免在后台 lambda 中访问任何 WPF 控件（CurrentKind 等）
+            var kind = db.Kind;
+            var path = db.Path;
+            var version = db.Version;
+            var progress = new Progress<(double Percent, string Message)>(p =>
+            {
+                DownloadProgress.Value = Math.Max(0, Math.Min(100, p.Percent * 100));
+                DownloadStatus.Text = p.Message;
+            });
+
+            DownloadStatus.Text = "正在初始化数据目录…";
+            var credentials = await Task.Run(() =>
+                DatabaseInitializer.InitializeAsync(kind, path, version, progress, CancellationToken.None));
+            DatabaseInitializer.SaveCredentials(credentials, path);
+
+            RefreshList();
+            DownloadProgress.Value = 100;
+            DownloadStatus.Text = "初始化完成：" + path;
+            MessageBox.Show("数据目录初始化完成！\n\n" + credentials.Summary +
+                "\n\n已保存到安装目录的「访问信息.txt」，可在左侧卡片点「访问信息」随时查看。",
+                "初始化完成", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            DownloadStatus.Text = "初始化失败：" + ex.Message;
+            MessageBox.Show("初始化失败：\n" + ex.Message +
+                "\n\n常见原因：\n" +
+                "· 端口被占用或权限不足（尝试以管理员身份运行本工具）\n" +
+                "· 数据库的 bin 目录缺少必要程序\n" +
+                "· data 目录被其他程序占用",
+                "初始化失败", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { btn.IsEnabled = true; }
+    }
+
     private void ViewCredentials_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not DatabaseInfo db) return;
@@ -170,13 +250,16 @@ public partial class DatabasePanel : UserControl
             return;
         }
         var source = (SourceCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "official";
+        // 关键：CurrentKind 会读取 WPF 控件（MySqlTab.IsChecked），必须在 UI 线程先取值，
+        // 不能放进 Task.Run 的后台 lambda，否则抛“调用线程无法访问此对象”。
+        var kind = CurrentKind;
         DownloadBtn.IsEnabled = false;
         DownloadProgress.Value = 0;
         try
         {
             DownloadStatus.Text = "正在准备下载地址…";
-            var asset = DatabaseDownloader.GetAsset(CurrentKind, release.Version, source);
-            if (CurrentKind == DatabaseKind.MySQL) DatabaseDownloader.ApplyMirror(asset, source);
+            var asset = DatabaseDownloader.GetAsset(kind, release.Version, source);
+            if (kind == DatabaseKind.MySQL) DatabaseDownloader.ApplyMirror(asset, source);
 
             var progress = new Progress<(double Percent, string Message)>(p =>
             {
@@ -194,7 +277,7 @@ public partial class DatabasePanel : UserControl
             catch (Exception firstError) when (source == "mirror")
             {
                 DownloadStatus.Text = "镜像失败，自动切换官方源重试…（" + firstError.Message + "）";
-                asset = DatabaseDownloader.GetAsset(CurrentKind, release.Version, "official");
+                asset = DatabaseDownloader.GetAsset(kind, release.Version, "official");
                 DownloadProgress.Value = 0;
                 installedPath = await Task.Run(() => DatabaseDownloader.DownloadAndInstallAsync(
                     asset, _installRoot, progress, CancellationToken.None));
@@ -210,8 +293,10 @@ public partial class DatabasePanel : UserControl
                     {
                         DownloadStatus.Text = p.Message;
                     });
+                    // 注意：kind / installedPath / release.Version 都是已取好的普通值，
+                    // 不能在 lambda 里读任何 WPF 控件属性（如 CurrentKind）。
                     credentials = await Task.Run(() => DatabaseInitializer.InitializeAsync(
-                        CurrentKind, installedPath, release.Version, initProgress, CancellationToken.None));
+                        kind, installedPath, release.Version, initProgress, CancellationToken.None));
                     DatabaseInitializer.SaveCredentials(credentials, installedPath);
                 }
                 catch (Exception initEx)
@@ -226,7 +311,7 @@ public partial class DatabasePanel : UserControl
             RefreshList();
             if (AutoSwitchCheck.IsChecked == true)
             {
-                EnvConfig.ApplyDatabase(CurrentKind, installedPath, _dbs.Select(d => d.Path));
+                EnvConfig.ApplyDatabase(kind, installedPath, _dbs.Select(d => d.Path));
                 RefreshList();
             }
             DownloadProgress.Value = 100;

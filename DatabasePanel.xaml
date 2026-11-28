@@ -100,6 +100,9 @@
                                                         Margin="49,8,0,0">
                                                 <Button Content="打开目录" Style="{StaticResource GhostButton}"
                                                         Tag="{Binding}" Click="OpenFolder_Click" Padding="9,4" FontSize="11"/>
+                                                <Button Content="初始化" Style="{StaticResource GhostButton}"
+                                                        Tag="{Binding}" Click="InitDb_Click" Padding="9,4" FontSize="11"
+                                                        Foreground="#0E7490" Margin="8,0,0,0"/>
                                                 <Button Content="访问信息" Style="{StaticResource GhostButton}"
                                                         Tag="{Binding}" Click="ViewCredentials_Click" Padding="9,4" FontSize="11"
                                                         Foreground="#0369A1" Margin="8,0,0,0"/>
