@@ -20,6 +20,9 @@ public class ToolInfo
     /// <summary>该工具是否有可启动/停止的后台服务（Redis、Nginx）。</summary>
     public bool CanStartService { get; set; }
 
+    /// <summary>是否提供「配置镜像」入口（Maven）。</summary>
+    public bool CanConfigMaven { get; set; }
+
     /// <summary>服务进程是否正在运行。</summary>
     public bool IsRunning { get; set; }
 

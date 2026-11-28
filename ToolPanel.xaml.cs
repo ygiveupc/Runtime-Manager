@@ -189,6 +189,16 @@ public partial class ToolPanel : UserControl
         }
     }
 
+    /// <summary>为已安装的 Maven 手动（重新）配置阿里云镜像与本地仓库。</summary>
+    private void ConfigMaven_Click(object sender, RoutedEventArgs e)
+    {
+        var (ok, message, _) = MavenConfig.EnsureConfigured();
+        DownloadStatus.Text = ok ? "Maven 配置完成。" : "Maven 配置失败。";
+        MessageBox.Show(message, ok ? "Maven 配置完成" : "Maven 配置失败",
+            MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        SaveTabState();
+    }
+
     private void AddTool_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择工具安装目录" };
@@ -272,6 +282,18 @@ public partial class ToolPanel : UserControl
                 RefreshList();
             }
             var doneText = "安装完成：" + installedPath;
+
+            // Maven 安装完成后自动配置阿里云镜像与本地仓库，并把结果告知用户
+            var mavenConfigMessage = "";
+            if (kind == ToolKind.Maven)
+            {
+                var (ok, message, _) = MavenConfig.EnsureConfigured();
+                mavenConfigMessage = ok
+                    ? "\n\n【Maven 配置已自动完成】\n" + message
+                    : "\n\n【Maven 配置未完成】\n" + message + "\n可稍后在 Maven 卡片点「配置镜像」重试。";
+                doneText += ok ? "\n已配置阿里云镜像与本地仓库。" : "\nMaven 配置失败，请手动重试。";
+            }
+
             _tabStates[kind] = (100, doneText);
             if (CurrentKind == kind)
             {
@@ -280,7 +302,7 @@ public partial class ToolPanel : UserControl
             }
             MessageBox.Show($"安装完成！\n\n{installedPath}\n\n" +
                 (AutoSwitchCheck.IsChecked == true ? "已自动配置环境变量。" : "可在左侧列表手动切换。") +
-                "\n\n" + TipText.Text,
+                mavenConfigMessage + "\n\n" + TipText.Text,
                 "安装完成", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (OperationCanceledException)

@@ -41,6 +41,8 @@
 - 自动扫描本机已安装版本，一键切换对应 HOME 变量（`MAVEN_HOME` / `REDIS_HOME` / `NGINX_HOME` / `DBEAVER_HOME`）与 PATH
 - 在线下载免安装 zip：Maven（清华镜像 / Apache 官方）、Redis Windows 版（GitHub 代理加速）、Nginx（nginx.org 官方）、DBeaver CE（华为云镜像 / 官方）
 - 解压安装到 `~\.tools`，带进度显示；可选装完自动配置环境变量
+- **Maven 专属配置**：安装完成后自动生成 `~\.m2\settings.xml`，配置阿里云公共仓库镜像（`https://maven.aliyun.com/repository/public`，仅镜像 central）与本地仓库（`~\.m2\repository`），并在弹窗中明确告知配置结果；已安装的 Maven 也可在卡片点「配置镜像」随时配置或更新
+- Maven 配置采用「备份 + 合并」策略：已有 `settings.xml` 会先备份再合入新配置，保留你原有的 servers / proxies / 其他镜像等自定义内容
 - **下载可停止，安装不可停止**：下载阶段可随时点「停止下载」（不留下半成品文件）；进入解压安装后按钮禁用，避免目录残留
 - **Redis / Nginx 一键启动 / 停止**：安装卡片上直接操作，带运行状态徽章；只结束属于该安装目录的进程，不误伤其他实例
 - **切换子标签互不干扰**：每个工具标签独立保存进度与状态，下载 Maven 时切到 Redis 不会串页

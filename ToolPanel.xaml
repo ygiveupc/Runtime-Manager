@@ -111,6 +111,11 @@
                                                         Tag="{Binding}" Click="Service_Click" Padding="9,4" FontSize="11"
                                                         Foreground="#0E7490" Margin="8,0,0,0"
                                                         Visibility="{Binding CanStartService, Converter={StaticResource BoolToVis}}"/>
+                                                <Button Content="配置镜像" Style="{StaticResource GhostButton}"
+                                                        Tag="{Binding}" Click="ConfigMaven_Click" Padding="9,4" FontSize="11"
+                                                        Foreground="#C0392B" Margin="8,0,0,0"
+                                                        Visibility="{Binding CanConfigMaven, Converter={StaticResource BoolToVis}}"
+                                                        ToolTip="配置阿里云镜像与本地仓库到 ~/.m2/settings.xml"/>
                                                 <Button Content="卸载" Style="{StaticResource GhostButton}"
                                                         Tag="{Binding}" Click="Uninstall_Click" Padding="9,4" FontSize="11"
                                                         Foreground="#DC2626" Margin="8,0,0,0"/>

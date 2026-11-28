@@ -77,6 +77,7 @@ public static class ToolScanner
                         },
                         Path = full,
                         CanStartService = kind == ToolKind.Redis || kind == ToolKind.Nginx,
+                        CanConfigMaven = kind == ToolKind.Maven,
                     });
                 }
                 catch { }
