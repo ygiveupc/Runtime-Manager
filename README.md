@@ -46,6 +46,7 @@
 - **下载可停止，安装不可停止**：下载阶段可随时点「停止下载」（不留下半成品文件）；进入解压安装后按钮禁用，避免目录残留
 - **Redis / Nginx 一键启动 / 停止**：安装卡片上直接操作，按钮按状态在「▶ 启动 / ⏹ 停止」间切换，带运行状态徽章；只结束属于该安装目录的进程，不误伤其他实例
 - **进程检测兼容 32/64 位**：用 `QueryFullProcessImageName` 读取映像路径，解决 64 位程序检测 32 位 nginx 进程时匹配失败的问题；启动失败会给出进程输出、错误日志与端口占用等诊断信息
+- **启动参数兼容 msys2 / 空目录自愈**：Redis 8.x（msys2 构建）传相对路径 `redis.conf`，避免绝对路径被误拼导致 `can't open config file`；nginx 启动前自动补齐 `logs/`、`temp/` 等空目录并修改解压器保留目录条目，避免 `could not open error log file` / `CreateDirectory() failed`，已安装的旧版本也无需重装
 - **切换子标签互不干扰**：每个工具标签独立保存进度与状态，下载 Maven 时切到 Redis 不会串页
 - 安全卸载：移入回收站并清理对应 HOME 与 PATH 条目
 - 右侧面板小提示给出各工具的启动命令（如 `nginx`、`redis-server.exe`、`dbeaver.exe`）

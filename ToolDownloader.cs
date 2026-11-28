@@ -109,7 +109,8 @@ public static class ToolDownloader
         IProgress<(double Percent, string Message, bool CanCancel)> progress, CancellationToken cancellationToken)
     {
         using var archive = ZipFile.OpenRead(zipPath);
-        var entries = archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
+        // 保留目录条目：nginx 的 logs/、temp/ 等是空目录，若被过滤掉会导致 nginx 启动失败
+        var entries = archive.Entries.ToList();
         var total = Math.Max(1, entries.Count);
         var done = 0;
         var root = Path.GetFullPath(targetDir);
@@ -119,6 +120,15 @@ public static class ToolDownloader
             var fullPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
             if (!fullPath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
                 throw new Exception("压缩包内包含非法路径，已中止解压。");
+
+            // 目录条目（Name 为空，FullName 以 / 结尾）：只创建目录，不写入文件
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(fullPath);
+                done++;
+                continue;
+            }
+
             var dir = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             await using (var src = entry.Open())
