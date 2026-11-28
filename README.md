@@ -1,6 +1,6 @@
 # Runtime Manager
 
-一个美观易用的 Windows 运行时版本管理工具 — JDK、Node.js、MySQL、PostgreSQL 一键切换、下载、自动配置。
+一个美观易用的 Windows 运行时与开发工具管理套件 — JDK、Node.js、MySQL、PostgreSQL 以及 Maven / Redis / Nginx / DBeaver，一键切换、下载、自动配置。
 
 **作者：Yxx**
 
@@ -26,7 +26,18 @@
 - 在线下载 MySQL 官方免安装 zip（8.4 / 8.0 / 5.7，官方源 + 华为云镜像回退）
 - 在线下载 PostgreSQL binaries zip（15 ~ 19，从 postgresql.org 版本接口动态获取），带 SHA256 校验
 - 解压安装到 `~\.databases`，可选装完自动配置环境变量
+- **自动初始化数据目录并生成随机密码**，安装完成后弹窗显示用户名 / 密码 / 端口，并可一键复制；密码同时存到安装目录的「访问信息.txt」
+- 每个版本卡片提供「初始化」按钮，可对已安装但未初始化的版本补做初始化
 - 安全卸载：与 JDK/Node 一致，移入回收站并清理环境变量；卸载前提示备份数据目录
+- **卸载正在使用的版本**：可选择先停止数据库服务（mysqladmin / pg_ctl 优雅停止，失败则结束对应进程）再卸载，无需先切换到其他版本
+
+### 🧰 工具箱（Java 开发常用工具）
+- 统一管理 **Maven / Redis / Nginx / DBeaver**，每个工具有独立子标签
+- 自动扫描本机已安装版本，一键切换对应 HOME 变量（`MAVEN_HOME` / `REDIS_HOME` / `NGINX_HOME` / `DBEAVER_HOME`）与 PATH
+- 在线下载免安装 zip：Maven（清华镜像 / Apache 官方）、Redis Windows 版（GitHub 代理加速）、Nginx（nginx.org 官方）、DBeaver CE（华为云镜像 / 官方）
+- 解压安装到 `~\.tools`，带进度显示；可选装完自动配置环境变量
+- 安全卸载：移入回收站并清理对应 HOME 与 PATH 条目
+- 右侧面板小提示给出各工具的启动命令（如 `nginx`、`redis-server.exe`、`dbeaver.exe`）
 
 ### ⚙ 环境检测与修复
 - 一键诊断 `JAVA_HOME` / `NODE_HOME` 是否有效、PATH 条目是否重复 / 失效 / 无法展开
@@ -59,3 +70,4 @@ dotnet publish JdkManager.csproj -c Release -r win-x64 \
 - Adoptium API（JDK 版本与下载源）
 - Node.js dist API（Node 版本、校验值）
 - 图标：`app.ico`（蓝紫渐变 + 白色 R）
+- 免安装工具的统一抽象：`ToolCatalog`（版本与源规则）/ `ToolScanner` / `ToolDownloader` / `ToolPanel`
