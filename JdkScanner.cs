@@ -57,6 +57,22 @@ public static class JdkScanner
         }
     }
 
+    public static void RemoveCustomPath(string path)
+    {
+        try
+        {
+            if (!File.Exists(CustomPathFile)) return;
+            var target = path.TrimEnd('\\', '/');
+            var kept = File.ReadAllLines(CustomPathFile)
+                           .Select(l => l.Trim())
+                           .Where(l => l.Length > 0 &&
+                                       !string.Equals(l.TrimEnd('\\', '/'), target, StringComparison.OrdinalIgnoreCase))
+                           .ToList();
+            File.WriteAllLines(CustomPathFile, kept);
+        }
+        catch { /* ignore */ }
+    }
+
     public static List<JdkInfo> Scan()
     {
         var result = new List<JdkInfo>();

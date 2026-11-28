@@ -6,13 +6,14 @@
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <Authors>Yxx</Authors>
     <Company>Yxx</Company>
-    <Product>JDK Manager</Product>
-    <AssemblyTitle>JDK Manager</AssemblyTitle>
-    <AssemblyDescription>JDK version manager - switch, download and auto-configure JDKs. By Yxx.</AssemblyDescription>
-    <ApplicationTitle>JDK Manager</ApplicationTitle>
+    <Product>Runtime Manager</Product>
+    <AssemblyTitle>Runtime Manager</AssemblyTitle>
+    <AssemblyName>Runtime Manager</AssemblyName>
+    <AssemblyDescription>JDK and Node.js version manager - switch, download and auto-configure runtimes. By Yxx.</AssemblyDescription>
+    <ApplicationTitle>Runtime Manager</ApplicationTitle>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 
