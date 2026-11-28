@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>1.0.0</Version>
+    <Authors>Yxx</Authors>
+    <Company>Yxx</Company>
+    <Product>JDK Manager</Product>
+    <AssemblyTitle>JDK Manager</AssemblyTitle>
+    <AssemblyDescription>JDK version manager - switch, download and auto-configure JDKs. By Yxx.</AssemblyDescription>
+    <ApplicationTitle>JDK Manager</ApplicationTitle>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="app.ico" />
+  </ItemGroup>
+
+</Project>
