@@ -6,8 +6,11 @@ namespace JdkManager;
 /// <summary>安全卸载：移入回收站（可恢复），并清理环境变量与工具记录。</summary>
 public static class Uninstaller
 {
-    /// <summary>前置校验。返回 null 表示可以卸载，否则返回给用户看的阻止原因。</summary>
-    public static string? Validate(string path, bool isActive, string label)
+    /// <summary>
+    /// 前置校验。返回 null 表示可以卸载，否则返回给用户看的阻止原因。
+    /// allowStopService=true 时允许卸载正在使用的数据库（调用方负责先停止服务）。
+    /// </summary>
+    public static string? Validate(string path, bool isActive, string label, bool allowStopService = false)
     {
         if (string.IsNullOrWhiteSpace(path)) return "路径为空，无法卸载。";
 
@@ -16,7 +19,8 @@ public static class Uninstaller
         catch { return "路径格式无效，无法卸载。"; }
 
         if (!Directory.Exists(full)) return "目录已经不存在，无需卸载。";
-        if (isActive) return $"{label} 当前正在使用中，请先切换到其他版本再卸载它。";
+        if (isActive && !allowStopService)
+            return $"{label} 当前正在使用中，请先切换到其他版本再卸载它。";
 
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var protectedDirs = new[]

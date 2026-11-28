@@ -95,11 +95,26 @@ public partial class DatabasePanel : UserControl
         }
     }
 
-    private void Uninstall_Click(object sender, RoutedEventArgs e)
+    private async void Uninstall_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not DatabaseInfo db) return;
         var label = db.Kind == DatabaseKind.MySQL ? "该 MySQL" : "该 PostgreSQL";
-        var reason = Uninstaller.Validate(db.Path, db.IsActive, label);
+
+        // 正在使用的数据库：让用户选择「停止服务后卸载」，而不是强制要求先切换版本
+        var allowStop = false;
+        if (db.IsActive)
+        {
+            var choice = MessageBox.Show(
+                $"{db.Name} 当前正在使用中。\n\n" +
+                "是否先停止该数据库的服务，再卸载它？\n\n" +
+                "【是】停止服务并继续卸载\n" +
+                "【否】取消卸载（如需保留服务请先切换到其他版本）",
+                "卸载使用中的数据库", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (choice != MessageBoxResult.Yes) return;
+            allowStop = true;
+        }
+
+        var reason = Uninstaller.Validate(db.Path, db.IsActive, label, allowStopService: allowStop);
         if (reason != null)
         {
             MessageBox.Show(reason, "无法卸载", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -110,16 +125,37 @@ public partial class DatabasePanel : UserControl
             "注意：数据目录 data 若在该目录内也会一并移入回收站，请先备份。",
             "卸载数据库", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
+
+        btn.IsEnabled = false;
         try
         {
+            if (allowStop)
+            {
+                DownloadStatus.Text = "正在停止数据库服务…";
+                var (stopped, message) = await Task.Run(() =>
+                    DatabaseService.StopAsync(db, CancellationToken.None));
+                DownloadStatus.Text = "停止服务：" + message;
+                if (!stopped)
+                {
+                    var force = MessageBox.Show(
+                        "服务未能完全停止，目录可能被占用导致卸载失败。\n\n" + message +
+                        "\n\n是否仍要继续卸载？", "服务仍在运行",
+                        MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (force != MessageBoxResult.Yes) return;
+                }
+            }
+
             Uninstaller.UninstallDatabase(db);
             RefreshList();
             DownloadStatus.Text = $"已卸载 {db.Name}（目录已移入回收站）";
         }
         catch (Exception ex)
         {
-            MessageBox.Show("卸载失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show("卸载失败：\n" + ex.Message +
+                "\n\n若因目录被占用，请先确认数据库服务已停止，或重启电脑后重试。",
+                "错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { btn.IsEnabled = true; }
     }
 
     private async void InitDb_Click(object sender, RoutedEventArgs e)
@@ -185,9 +221,10 @@ public partial class DatabasePanel : UserControl
             RefreshList();
             DownloadProgress.Value = 100;
             DownloadStatus.Text = "初始化完成：" + path;
-            MessageBox.Show("数据目录初始化完成！\n\n" + credentials.Summary +
-                "\n\n已保存到安装目录的「访问信息.txt」，可在左侧卡片点「访问信息」随时查看。",
-                "初始化完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            credentials.Note = (string.IsNullOrEmpty(credentials.Note) ? "" : credentials.Note + "\n") +
+                               "已保存到安装目录的「访问信息.txt」，可在左侧卡片点「访问信息」随时查看。";
+            new CredentialsWindow(credentials, "初始化完成 · 数据库访问信息")
+            { Owner = Window.GetWindow(this) }.ShowDialog();
         }
         catch (Exception ex)
         {
@@ -214,7 +251,7 @@ public partial class DatabasePanel : UserControl
         }
         cred.Kind = db.Kind;
         cred.Version = db.Version;
-        MessageBox.Show(cred.Summary, $"{db.Name} 访问信息", MessageBoxButton.OK, MessageBoxImage.Information);
+        new CredentialsWindow(cred, $"{db.Name} 访问信息") { Owner = Window.GetWindow(this) }.ShowDialog();
     }
 
     private void AddDb_Click(object sender, RoutedEventArgs e)
@@ -318,11 +355,12 @@ public partial class DatabasePanel : UserControl
             DownloadStatus.Text = "安装完成：" + installedPath;
             if (credentials != null)
             {
-                MessageBox.Show($"安装完成！\n\n{installedPath}\n\n" +
-                    (AutoSwitchCheck.IsChecked == true ? "已自动配置环境变量。\n\n" : "") +
-                    "【数据库访问信息】\n" + credentials.Summary +
-                    "\n\n账号信息已保存到安装目录的「访问信息.txt」，可在左侧卡片点「访问信息」随时查看。",
-                    "安装完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                credentials.Note = (string.IsNullOrEmpty(credentials.Note) ? "" : credentials.Note + "\n") +
+                    "安装目录：" + installedPath + "\n" +
+                    (AutoSwitchCheck.IsChecked == true ? "已自动配置环境变量。\n" : "") +
+                    "账号信息已保存到安装目录的「访问信息.txt」，可在左侧卡片点「访问信息」随时查看。";
+                new CredentialsWindow(credentials, "安装完成 · 数据库访问信息")
+                { Owner = Window.GetWindow(this) }.ShowDialog();
             }
             else
             {
