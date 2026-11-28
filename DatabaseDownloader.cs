@@ -89,11 +89,14 @@ public static class DatabaseDownloader
             var parts = version.Split('.');
             var series = parts.Length >= 2 ? $"{parts[0]}.{parts[1]}" : "8.0";
             var fileName = $"mysql-{version}-winx64.zip";
-            var official = $"https://dev.mysql.com/get/Downloads/MySQL-{series}/{fileName}";
+            // dev.mysql.com/get/... 有 UA 检测：.NET HttpClient 默认无 User-Agent 会返回 403，
+            // 且加任意 UA 仍被拦。改用 CDN 归档直连（实测各系列均返回 206）。
+            var official = $"https://cdn.mysql.com/archives/mysql-{series}/{fileName}";
             var mirror = $"https://repo.huaweicloud.com/mysql/Downloads/MySQL-{series}/{fileName}";
+            // CDN 归档目录提供 .md5（多数版本可用）；镜像 .md5 多数缺失，缺失时自动跳过校验
             var checksumUrl = source == "mirror"
                 ? mirror + ".md5"
-                : mirror + ".md5"; // 官方站 .md5 返回网页，统一用镜像校验（存在才校验）
+                : official + ".md5";
             return new DbAsset
             {
                 Kind = kind,
@@ -139,7 +142,17 @@ public static class DatabaseDownloader
             using (var response = await Client.GetAsync(asset.Url,
                 HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
-                response.EnsureSuccessStatusCode();
+                if (!response.IsSuccessStatusCode)
+                {
+                    var code = (int)response.StatusCode;
+                    var hint = code switch
+                    {
+                        403 => "服务器拒绝了下载请求（版本可能已归档或需要校验来源），请尝试切换下载源。",
+                        404 => "该版本在当前下载源上不存在，请换一个版本或切换下载源。",
+                        _ => $"服务器返回 HTTP {code}。",
+                    };
+                    throw new Exception($"下载失败：{hint}");
+                }
                 asset.Size = response.Content.Headers.ContentLength ?? 0;
                 using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
                 using var target = new FileStream(tempZip, FileMode.Create, FileAccess.Write,
