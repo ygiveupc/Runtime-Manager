@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -58,7 +59,38 @@ public partial class DatabasePanel : UserControl
         _dbs.Clear();
         foreach (var db in DatabaseScanner.Scan(CurrentKind)) _dbs.Add(db);
         CountText.Text = $"{_dbs.Count} 个";
+        foreach (var db in _dbs) db.IsRunning = DatabaseService.IsRunning(db);
         StatusChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>启动 / 停止数据库服务。</summary>
+    private async void Service_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not DatabaseInfo db) return;
+        btn.IsEnabled = false;
+        try
+        {
+            if (db.IsRunning)
+            {
+                DownloadStatus.Text = $"正在停止 {db.Name} 的服务…";
+                var (stopped, message) = await Task.Run(() => DatabaseService.StopAsync(db, CancellationToken.None));
+                db.IsRunning = DatabaseService.IsRunning(db);
+                DownloadStatus.Text = (stopped ? "已停止服务：" : "停止结果：") + message;
+            }
+            else
+            {
+                DownloadStatus.Text = $"正在启动 {db.Name} 的服务…";
+                var (started, message) = await Task.Run(() => DatabaseService.StartAsync(db, CancellationToken.None));
+                db.IsRunning = DatabaseService.IsRunning(db);
+                DownloadStatus.Text = (started ? "已启动服务：" : "启动失败：") + message;
+                if (!started) MessageBox.Show(message, "启动服务失败", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("操作失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { btn.IsEnabled = true; }
     }
 
     private async Task LoadVersionsAsync()

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -111,23 +112,17 @@ public partial class CredentialsWindow : Window
 
         StartServiceBtn.IsEnabled = false;
         ActionText.Text = "正在启动服务…";
-        // 先在 UI 线程取值，避免后台 lambda 访问控件
-        var host = HostBox.Text;
-        var port = PortBox.Text;
         try
         {
-            await Task.Run(StartServiceProcess);
-            for (var i = 0; i < 50; i++)
+            var db = new DatabaseInfo
             {
-                await Task.Delay(500);
-                if (await Task.Run(() => IsPortOpen(host, port)))
-                {
-                    ActionText.Text = "服务已就绪，可以连接了。";
-                    await RefreshStatusAsync();
-                    return;
-                }
-            }
-            ActionText.Text = "启动命令已执行，但端口仍未就绪，请检查安装目录下的日志。";
+                Kind = _cred.Kind,
+                Path = _cred.InstallPath,
+                Name = DbLabel,
+            };
+            var (started, message) = await Task.Run(() => DatabaseService.StartAsync(db, CancellationToken.None));
+            ActionText.Text = started ? "服务已就绪，可以连接了。" : "启动失败：" + message;
+            if (!started) MessageBox.Show(message, "启动服务失败", MessageBoxButton.OK, MessageBoxImage.Warning);
             await RefreshStatusAsync();
         }
         catch (Exception ex)
@@ -138,41 +133,31 @@ public partial class CredentialsWindow : Window
         finally { StartServiceBtn.IsEnabled = true; }
     }
 
-    private void StartServiceProcess()
-    {
-        if (_cred.Kind == DatabaseKind.MySQL)
-        {
-            var exe = Path.Combine(BinDir, "mysqld.exe");
-            if (!File.Exists(exe)) throw new Exception("未找到 bin\\mysqld.exe。");
-            var psi = new ProcessStartInfo(exe)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = BinDir,
-                Arguments = $"--console --datadir=\"{DataDir}\" --basedir=\"{_cred.InstallPath}\""
-            };
-            if (Process.Start(psi) == null) throw new Exception("mysqld 启动失败。");
-            return;
-        }
+    // ---------- 停止服务 ----------
 
-        var pgCtl = Path.Combine(BinDir, "pg_ctl.exe");
-        if (!File.Exists(pgCtl)) throw new Exception("未找到 bin\\pg_ctl.exe。");
-        var psiPg = new ProcessStartInfo(pgCtl)
+    private async void StopService_Click(object sender, RoutedEventArgs e)
+    {
+        StopServiceBtn.IsEnabled = false;
+        ActionText.Text = "正在停止服务…";
+        try
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            WorkingDirectory = BinDir,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        psiPg.ArgumentList.Add("-D"); psiPg.ArgumentList.Add(DataDir);
-        psiPg.ArgumentList.Add("-l"); psiPg.ArgumentList.Add(Path.Combine(_cred.InstallPath, "server.log"));
-        psiPg.ArgumentList.Add("start");
-        using var p = Process.Start(psiPg) ?? throw new Exception("pg_ctl 启动失败。");
-        var outTask = p.StandardOutput.ReadToEndAsync();
-        var errTask = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(20000)) throw new Exception("pg_ctl 启动超时。");
-        if (p.ExitCode != 0) throw new Exception((errTask.Result + outTask.Result).Trim());
+            // 用凭据里的安装路径构造 DatabaseInfo，复用统一的停止逻辑
+            var db = new DatabaseInfo
+            {
+                Kind = _cred.Kind,
+                Path = _cred.InstallPath,
+                Name = DbLabel,
+            };
+            var (stopped, message) = await Task.Run(() => DatabaseService.StopAsync(db, CancellationToken.None));
+            ActionText.Text = stopped ? "已停止服务：" + message : "停止结果：" + message;
+            await RefreshStatusAsync();
+        }
+        catch (Exception ex)
+        {
+            ActionText.Text = "停止失败";
+            MessageBox.Show("停止服务失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { StopServiceBtn.IsEnabled = true; }
     }
 
     // ---------- 连接数据库 ----------

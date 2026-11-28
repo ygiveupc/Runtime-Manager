@@ -14,6 +14,76 @@ namespace JdkManager;
 /// </summary>
 public static class DatabaseService
 {
+    /// <summary>指定数据库的服务进程是否正在运行。</summary>
+    public static bool IsRunning(DatabaseInfo db)
+    {
+        var running = FindProcesses(db);
+        var any = running.Count > 0;
+        DisposeAll(running);
+        return any;
+    }
+
+    /// <summary>启动指定数据库的服务。返回 (是否成功, 说明)。</summary>
+    public static async Task<(bool Started, string Message)> StartAsync(DatabaseInfo db, CancellationToken ct)
+    {
+        var bin = Path.Combine(db.Path, "bin");
+        var data = Path.Combine(db.Path, "data");
+        if (!Directory.Exists(data) || !Directory.EnumerateFileSystemEntries(data).Any())
+            return (false, "数据目录尚未初始化，请先点该版本的「初始化」。");
+
+        try
+        {
+            if (db.Kind == DatabaseKind.MySQL)
+            {
+                var mysqld = Path.Combine(bin, "mysqld.exe");
+                if (!File.Exists(mysqld)) return (false, "未找到 bin\\mysqld.exe，无法启动。");
+                var psi = new ProcessStartInfo(mysqld)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = bin,
+                    Arguments = $"--console --datadir=\"{data}\" --basedir=\"{db.Path}\"",
+                };
+                if (Process.Start(psi) == null) return (false, "mysqld 启动失败。");
+            }
+            else
+            {
+                var pgCtl = Path.Combine(bin, "pg_ctl.exe");
+                if (!File.Exists(pgCtl)) return (false, "未找到 bin\\pg_ctl.exe，无法启动。");
+                var psi = new ProcessStartInfo(pgCtl)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = bin,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                psi.ArgumentList.Add("-D"); psi.ArgumentList.Add(data);
+                psi.ArgumentList.Add("-l"); psi.ArgumentList.Add(Path.Combine(db.Path, "server.log"));
+                psi.ArgumentList.Add("start");
+                using var p = Process.Start(psi) ?? throw new Exception("pg_ctl 启动失败。");
+                var outTask = p.StandardOutput.ReadToEndAsync();
+                var errTask = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(20000)) return (false, "pg_ctl 启动超时。");
+                if (p.ExitCode != 0)
+                {
+                    var log = (errTask.Result + outTask.Result).Trim();
+                    return (false, "pg_ctl 启动失败：" + Trim(log, 160));
+                }
+            }
+        }
+        catch (Exception ex) { return (false, "启动失败：" + ex.Message); }
+
+        // 等待服务进程真正出现（最多约 5 秒）
+        for (var i = 0; i < 15; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            await Task.Delay(350, ct);
+            if (IsRunning(db)) return (true, "服务已启动。");
+        }
+        return (false, "启动命令已执行，但未检测到服务进程，请检查安装目录下的日志。");
+    }
+
     /// <summary>停止指定数据库的服务。返回 (是否完全停止, 说明)。</summary>
     public static async Task<(bool Stopped, string Message)> StopAsync(DatabaseInfo db, CancellationToken ct)
     {
