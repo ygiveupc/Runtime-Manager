@@ -15,6 +15,13 @@ public partial class ToolPanel : UserControl
     private string _installRoot;
     public event EventHandler? StatusChanged;
 
+    // 每个子标签各自保存下载状态，切换标签时互不干扰
+    private readonly Dictionary<ToolKind, (double Progress, string Status)> _tabStates = new();
+    private CancellationTokenSource? _downloadCts;
+    private bool _downloadActive;   // 是否有下载/安装任务正在进行
+    private bool _installing;   // true = 已进入不可取消的安装阶段
+    private ToolKind _lastTabKind = ToolKind.Maven;   // 上一次显示的标签，用于切换时保存状态
+
     private ToolKind CurrentKind =>
         MavenTab.IsChecked == true ? ToolKind.Maven :
         RedisTab.IsChecked == true ? ToolKind.Redis :
@@ -36,6 +43,12 @@ public partial class ToolPanel : UserControl
     {
         if (ToolList == null) return;
         var kind = CurrentKind;
+
+        // 保存旧标签状态、恢复新标签状态，避免进度串页
+        _tabStates[_lastTabKind] = (DownloadProgress.Value, DownloadStatus.Text);
+        _lastTabKind = kind;
+        RestoreTabState(kind);
+
         ListTitle.Text = "已安装的 " + ToolCatalog.DisplayName(kind);
         DownloadTitle.Text = "下载安装 " + ToolCatalog.DisplayName(kind);
         DownloadSubtitle.Text = kind switch
@@ -57,6 +70,61 @@ public partial class ToolPanel : UserControl
         VersionCombo.ItemsSource = ToolCatalog.GetVersions(kind);
         VersionCombo.SelectedIndex = 0;
         RefreshList();
+        RefreshServiceStates();
+    }
+
+    /// <summary>保存当前标签的进度与状态文本。</summary>
+    private void SaveTabState()
+    {
+        var current = CurrentKind;
+        _tabStates[current] = (DownloadProgress.Value, DownloadStatus.Text);
+    }
+
+    /// <summary>恢复目标标签的进度与状态文本；没有记录则显示默认文案。</summary>
+    private void RestoreTabState(ToolKind kind)
+    {
+        if (_tabStates.TryGetValue(kind, out var state))
+        {
+            DownloadProgress.Value = state.Progress;
+            DownloadStatus.Text = state.Status;
+        }
+        else
+        {
+            DownloadProgress.Value = 0;
+            DownloadStatus.Text = "准备就绪，选择版本后点击下载。";
+        }
+        // 停止按钮只在本标签正处于可取消的下载阶段时启用
+        CancelBtn.IsEnabled = _downloadActive && !_installing &&
+                              _downloadCts != null && !_downloadCts.IsCancellationRequested;
+    }
+
+    /// <summary>刷新列表里 Redis / Nginx 的服务运行状态。</summary>
+    private void RefreshServiceStates()
+    {
+        foreach (var t in _tools) t.IsRunning = ToolService.IsRunning(t);
+    }
+
+    private async void Service_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not ToolInfo tool) return;
+        btn.IsEnabled = false;
+        try
+        {
+            var message = tool.IsRunning
+                ? await Task.Run(() => ToolService.StopAsync(tool))
+                : await Task.Run(() => ToolService.StartAsync(tool));
+            tool.IsRunning = ToolService.IsRunning(tool);
+            DownloadStatus.Text = message;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("操作失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            btn.IsEnabled = true;
+            SaveTabState();
+        }
     }
 
     private void RefreshList()
@@ -64,6 +132,7 @@ public partial class ToolPanel : UserControl
         _tools.Clear();
         foreach (var t in ToolScanner.Scan(CurrentKind)) _tools.Add(t);
         CountText.Text = $"{_tools.Count} 个";
+        RefreshServiceStates();
         StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -159,27 +228,41 @@ public partial class ToolPanel : UserControl
 
         DownloadBtn.IsEnabled = false;
         DownloadProgress.Value = 0;
+        _installing = false;
+        _downloadActive = true;
+        _downloadCts?.Dispose();
+        _downloadCts = new CancellationTokenSource();
+        var cts = _downloadCts;
+        CancelBtn.IsEnabled = true;
+
         try
         {
-            var progress = new Progress<(double Percent, string Message)>(p =>
+            // 进度更新只作用于发起下载的那个标签，切到别的标签不会串页
+            var progress = new Progress<(double Percent, string Message, bool CanCancel)>(p =>
             {
-                DownloadProgress.Value = Math.Max(0, Math.Min(100, p.Percent * 100));
+                // 状态始终记录到发起下载的标签，即使当前显示的是别的标签
+                _tabStates[kind] = (Math.Max(0, Math.Min(100, p.Percent * 100)), p.Message);
+                _installing = !p.CanCancel;
+                if (CurrentKind != kind) return;
+                DownloadProgress.Value = p.Percent * 100;
                 DownloadStatus.Text = p.Message;
+                CancelBtn.IsEnabled = p.CanCancel && !cts.IsCancellationRequested;
             });
 
-            DownloadStatus.Text = $"开始下载 {asset.FileName}…";
+            DownloadStatus.Text = $"开始下载 {asset.FileName}…（可停止）";
             string installedPath;
             try
             {
                 installedPath = await Task.Run(() => ToolDownloader.DownloadAndInstallAsync(
-                    asset, _installRoot, useMirror, progress, CancellationToken.None));
+                    asset, _installRoot, useMirror, progress, cts.Token));
             }
-            catch (Exception first) when (useMirror && !string.IsNullOrWhiteSpace(asset.MirrorUrl))
+            catch (Exception first) when (useMirror && !string.IsNullOrWhiteSpace(asset.MirrorUrl)
+                                          && !cts.IsCancellationRequested)
             {
                 DownloadStatus.Text = "镜像失败，切换官方源重试…（" + first.Message + "）";
                 DownloadProgress.Value = 0;
                 installedPath = await Task.Run(() => ToolDownloader.DownloadAndInstallAsync(
-                    asset, _installRoot, false, progress, CancellationToken.None));
+                    asset, _installRoot, false, progress, cts.Token));
             }
 
             RefreshList();
@@ -188,18 +271,55 @@ public partial class ToolPanel : UserControl
                 EnvConfig.ApplyTool(asset, installedPath, _tools.Select(t => t.Path));
                 RefreshList();
             }
-            DownloadProgress.Value = 100;
-            DownloadStatus.Text = "安装完成：" + installedPath;
+            var doneText = "安装完成：" + installedPath;
+            _tabStates[kind] = (100, doneText);
+            if (CurrentKind == kind)
+            {
+                DownloadProgress.Value = 100;
+                DownloadStatus.Text = doneText;
+            }
             MessageBox.Show($"安装完成！\n\n{installedPath}\n\n" +
                 (AutoSwitchCheck.IsChecked == true ? "已自动配置环境变量。" : "可在左侧列表手动切换。") +
                 "\n\n" + TipText.Text,
                 "安装完成", MessageBoxButton.OK, MessageBoxImage.Information);
         }
+        catch (OperationCanceledException)
+        {
+            var cancelText = "已停止下载（未开始安装，未留下文件）。";
+            _tabStates[kind] = (0, cancelText);
+            if (CurrentKind == kind)
+            {
+                DownloadProgress.Value = 0;
+                DownloadStatus.Text = cancelText;
+            }
+        }
         catch (Exception ex)
         {
-            DownloadStatus.Text = "下载失败：" + ex.Message;
+            var failText = "下载失败：" + ex.Message;
+            _tabStates[kind] = (_tabStates.TryGetValue(kind, out var s) ? s.Progress : 0, failText);
+            if (CurrentKind == kind) DownloadStatus.Text = failText;
             MessageBox.Show("下载安装失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
         }
-        finally { DownloadBtn.IsEnabled = true; }
+        finally
+        {
+            DownloadBtn.IsEnabled = true;
+            CancelBtn.IsEnabled = false;
+            _installing = false;
+            _downloadActive = false;
+        }
+    }
+
+    private void CancelDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if (_installing)
+        {
+            MessageBox.Show("已进入解压安装阶段，此时停止会留下不完整文件，因此不能停止。",
+                "无法停止", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (_downloadCts == null || _downloadCts.IsCancellationRequested) return;
+        _downloadCts.Cancel();
+        CancelBtn.IsEnabled = false;
+        if (_downloadActive) DownloadStatus.Text = "正在停止下载…";
     }
 }

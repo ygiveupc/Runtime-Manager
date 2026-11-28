@@ -19,22 +19,42 @@ public static class ToolScanner
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".tools");
         var baseDir = Path.Combine(root, ToolCatalog.RootFolder(kind));
 
-        var roots = new List<string> { baseDir, EnvConfig.GetToolHomeRaw(ToolCatalog.GetAsset(kind, "0").HomeVar) ?? "" };
-        roots.AddRange(LoadCustomPaths(kind));
+        var home = EnvConfig.GetToolHomeRaw(ToolCatalog.GetAsset(kind, "0").HomeVar) ?? "";
+        var custom = LoadCustomPaths(kind);
+        var probe = ToolCatalog.GetAsset(kind, "0").ExeProbe;
+        var binRelative = ToolCatalog.GetAsset(kind, "0").BinRelative;
 
-        foreach (var r in roots)
+        // 1) 汇总根目录：需要枚举一级子目录，每个子目录才是一个版本
+        AddCandidates(baseDir, enumerateChildren: true);
+
+        // 2) HOME / 自定义目录：本身就是一个精确安装路径，绝不能再往下枚举，
+        //    否则会把 bin 子目录误识别成另一个版本（例如 Maven 的 apache-maven-x.y.z\bin）。
+        if (!string.IsNullOrWhiteSpace(home)) AddCandidates(home, enumerateChildren: false);
+        foreach (var c in custom) AddCandidates(c, enumerateChildren: false);
+
+        void AddCandidates(string root, bool enumerateChildren)
         {
-            if (string.IsNullOrWhiteSpace(r) || !Directory.Exists(r)) continue;
-            var candidates = new List<string> { r };
-            try { candidates.AddRange(Directory.GetDirectories(r)); } catch { }
+            if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return;
+            var candidates = new List<string> { root };
+            if (enumerateChildren)
+            {
+                try { candidates.AddRange(Directory.GetDirectories(root)); } catch { }
+            }
 
             foreach (var candidate in candidates)
             {
                 try
                 {
                     var full = Path.GetFullPath(candidate).TrimEnd('\\', '/');
+                    // 过滤 bin 目录（含自定义 BinRelative 的最后一段），避免重复条目
+                    var leaf = Path.GetFileName(full);
+                    if (!string.IsNullOrEmpty(binRelative) &&
+                        string.Equals(leaf, Path.GetFileName(binRelative.TrimEnd('\\', '/')),
+                            StringComparison.OrdinalIgnoreCase)) continue;
+                    // 过滤隐藏目录与工具自身的文件目录
+                    if (leaf.StartsWith(".", StringComparison.Ordinal)) continue;
+
                     if (!seen.Add(full)) continue;
-                    var probe = ToolCatalog.GetAsset(kind, "0").ExeProbe;
                     var ok = string.IsNullOrEmpty(probe)
                         ? Directory.Exists(full)
                         : File.Exists(Path.Combine(full, probe)) ||
@@ -56,13 +76,13 @@ public static class ToolScanner
                             _ => "",
                         },
                         Path = full,
+                        CanStartService = kind == ToolKind.Redis || kind == ToolKind.Nginx,
                     });
                 }
                 catch { }
             }
         }
 
-        var home = EnvConfig.GetToolHomeRaw(ToolCatalog.GetAsset(kind, "0").HomeVar);
         foreach (var t in result)
             t.IsActive = !string.IsNullOrWhiteSpace(home) &&
                          string.Equals(t.Path, home.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);

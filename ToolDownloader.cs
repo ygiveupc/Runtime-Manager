@@ -21,8 +21,12 @@ public static class ToolDownloader
         Client.DefaultRequestHeaders.UserAgent.ParseAdd("RuntimeManager/4.0 (Yxx)");
     }
 
+    /// <summary>
+    /// 进度三元组：百分比、说明、是否处于「可取消的下载阶段」。
+    /// 进入解压安装后 CanCancel 恒为 false，且不再响应取消令牌。
+    /// </summary>
     public static async Task<string> DownloadAndInstallAsync(ToolAsset asset, string installRoot,
-        bool useMirror, IProgress<(double Percent, string Message)> progress, CancellationToken cancellationToken)
+        bool useMirror, IProgress<(double Percent, string Message, bool CanCancel)> progress, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(installRoot);
         var tempZip = Path.Combine(Path.GetTempPath(), $"rm_tool_{Guid.NewGuid():N}.zip");
@@ -30,7 +34,7 @@ public static class ToolDownloader
         try
         {
             var url = useMirror && !string.IsNullOrWhiteSpace(asset.MirrorUrl) ? asset.MirrorUrl : asset.Url;
-            progress.Report((0, "正在连接下载服务器…"));
+            progress.Report((0, "正在连接下载服务器…", true));
             using (var response = await Client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
                 if (!response.IsSuccessStatusCode)
@@ -58,13 +62,16 @@ public static class ToolDownloader
                     var percent = size > 0 ? 0.8 * (double)totalRead / size : 0;
                     progress.Report((percent,
                         $"下载中 {totalRead / 1024 / 1024} MB" +
-                        (size > 0 ? $" / {size / 1024 / 1024} MB" : "")));
+                        (size > 0 ? $" / {size / 1024 / 1024} MB" : "") + "（可停止）", true));
                 }
             }
 
-            progress.Report((0.82, "正在解压安装…"));
+            // 下载完成：从这一刻起不可再取消。后续解压与落盘使用 CancellationToken.None，
+            // 避免中途取消留下半成品目录。
+            cancellationToken.ThrowIfCancellationRequested();
+            progress.Report((0.82, "下载完成，正在解压安装（此阶段不可停止）…", false));
             Directory.CreateDirectory(stage);
-            await ExtractWithProgressAsync(tempZip, stage, progress, cancellationToken);
+            await ExtractWithProgressAsync(tempZip, stage, progress, CancellationToken.None);
 
             // 定位含探针文件的顶层目录：DBeaver 等 zip 通常根目录已含程序
             string? extracted = null;
@@ -99,7 +106,7 @@ public static class ToolDownloader
     }
 
     private static async Task ExtractWithProgressAsync(string zipPath, string targetDir,
-        IProgress<(double Percent, string Message)> progress, CancellationToken cancellationToken)
+        IProgress<(double Percent, string Message, bool CanCancel)> progress, CancellationToken cancellationToken)
     {
         using var archive = ZipFile.OpenRead(zipPath);
         var entries = archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
@@ -123,7 +130,7 @@ public static class ToolDownloader
             done++;
             if (done % 5 == 0 || done == total)
             {
-                progress.Report((0.82 + 0.17 * (double)done / total, $"解压中 {done}/{total} 个文件…"));
+                progress.Report((0.82 + 0.17 * (double)done / total, $"解压中 {done}/{total} 个文件…（不可停止）", false));
                 await Task.Yield();
             }
         }

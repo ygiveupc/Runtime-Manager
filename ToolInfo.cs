@@ -16,6 +16,15 @@ public class ToolInfo
     public string Vendor { get; set; } = "";
     public string Path { get; set; } = "";
     public bool IsActive { get; set; }
+
+    /// <summary>该工具是否有可启动/停止的后台服务（Redis、Nginx）。</summary>
+    public bool CanStartService { get; set; }
+
+    /// <summary>服务进程是否正在运行。</summary>
+    public bool IsRunning { get; set; }
+
+    public string ServiceButtonText => IsRunning ? "⏹ 停止" : "▶ 启动";
+
     public string ShortPath =>
         string.IsNullOrEmpty(Path) ? "" : (Path.Length > 52 ? "…" + Path.Substring(Path.Length - 51) : Path);
 }
