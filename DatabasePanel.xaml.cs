@@ -122,6 +122,21 @@ public partial class DatabasePanel : UserControl
         }
     }
 
+    private void ViewCredentials_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not DatabaseInfo db) return;
+        var cred = DatabaseInitializer.LoadCredentials(db.Path);
+        if (cred == null)
+        {
+            MessageBox.Show("该版本没有自动生成的访问信息。\n可能是手动添加的，或安装时未勾选初始化。",
+                "暂无访问信息", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        cred.Kind = db.Kind;
+        cred.Version = db.Version;
+        MessageBox.Show(cred.Summary, $"{db.Name} 访问信息", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private void AddDb_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "选择数据库安装目录" };
@@ -173,16 +188,39 @@ public partial class DatabasePanel : UserControl
             try
             {
                 DownloadStatus.Text = $"开始下载 {asset.FileName}…";
-                installedPath = await DatabaseDownloader.DownloadAndInstallAsync(
-                    asset, _installRoot, progress, CancellationToken.None);
+                installedPath = await Task.Run(() => DatabaseDownloader.DownloadAndInstallAsync(
+                    asset, _installRoot, progress, CancellationToken.None));
             }
             catch (Exception firstError) when (source == "mirror")
             {
                 DownloadStatus.Text = "镜像失败，自动切换官方源重试…（" + firstError.Message + "）";
                 asset = DatabaseDownloader.GetAsset(CurrentKind, release.Version, "official");
                 DownloadProgress.Value = 0;
-                installedPath = await DatabaseDownloader.DownloadAndInstallAsync(
-                    asset, _installRoot, progress, CancellationToken.None);
+                installedPath = await Task.Run(() => DatabaseDownloader.DownloadAndInstallAsync(
+                    asset, _installRoot, progress, CancellationToken.None));
+            }
+
+            // 初始化数据目录并生成访问账号（在后台线程执行，保持界面响应）
+            DbCredentials? credentials = null;
+            if (InitDbCheck.IsChecked == true)
+            {
+                try
+                {
+                    var initProgress = new Progress<(double Percent, string Message)>(p =>
+                    {
+                        DownloadStatus.Text = p.Message;
+                    });
+                    credentials = await Task.Run(() => DatabaseInitializer.InitializeAsync(
+                        CurrentKind, installedPath, release.Version, initProgress, CancellationToken.None));
+                    DatabaseInitializer.SaveCredentials(credentials, installedPath);
+                }
+                catch (Exception initEx)
+                {
+                    DownloadStatus.Text = "数据目录初始化失败：" + initEx.Message;
+                    MessageBox.Show("程序已安装，但数据目录初始化失败：\n" + initEx.Message +
+                        "\n\n可稍后切换版本后重试，或手动初始化。",
+                        "初始化未完成", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
 
             RefreshList();
@@ -193,10 +231,21 @@ public partial class DatabasePanel : UserControl
             }
             DownloadProgress.Value = 100;
             DownloadStatus.Text = "安装完成：" + installedPath;
-            MessageBox.Show($"安装完成！\n\n{installedPath}\n\n" +
-                (AutoSwitchCheck.IsChecked == true ? "已自动配置环境变量。" : "可在左侧列表手动切换。") +
-                "\n\n首次使用请按下方提示初始化数据目录。",
-                "安装完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (credentials != null)
+            {
+                MessageBox.Show($"安装完成！\n\n{installedPath}\n\n" +
+                    (AutoSwitchCheck.IsChecked == true ? "已自动配置环境变量。\n\n" : "") +
+                    "【数据库访问信息】\n" + credentials.Summary +
+                    "\n\n账号信息已保存到安装目录的「访问信息.txt」，可在左侧卡片点「访问信息」随时查看。",
+                    "安装完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                MessageBox.Show($"安装完成！\n\n{installedPath}\n\n" +
+                    (AutoSwitchCheck.IsChecked == true ? "已自动配置环境变量。" : "可在左侧列表手动切换。") +
+                    "\n\n首次使用请按下方提示初始化数据目录。",
+                    "安装完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
         }
         catch (Exception ex)
         {

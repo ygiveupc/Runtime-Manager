@@ -100,6 +100,9 @@
                                                         Margin="49,8,0,0">
                                                 <Button Content="打开目录" Style="{StaticResource GhostButton}"
                                                         Tag="{Binding}" Click="OpenFolder_Click" Padding="9,4" FontSize="11"/>
+                                                <Button Content="访问信息" Style="{StaticResource GhostButton}"
+                                                        Tag="{Binding}" Click="ViewCredentials_Click" Padding="9,4" FontSize="11"
+                                                        Foreground="#0369A1" Margin="8,0,0,0"/>
                                                 <Button Content="卸载" Style="{StaticResource GhostButton}"
                                                         Tag="{Binding}" Click="Uninstall_Click" Padding="9,4" FontSize="11"
                                                         Foreground="#DC2626" Margin="8,0,0,0"/>
@@ -124,6 +127,7 @@
                 </Border.Effect>
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
@@ -168,8 +172,12 @@
                         </Grid>
                     </StackPanel>
 
-                    <CheckBox Grid.Row="4" x:Name="AutoSwitchCheck" IsChecked="True" Margin="0,0,0,16"
-                              Content="安装完成后自动配置环境变量" FontSize="12" Foreground="#475569"/>
+                    <StackPanel Grid.Row="4" Margin="0,0,0,14">
+                        <CheckBox x:Name="AutoSwitchCheck" IsChecked="True" Margin="0,0,0,8"
+                                  Content="安装完成后自动配置环境变量" FontSize="12" Foreground="#475569"/>
+                        <CheckBox x:Name="InitDbCheck" IsChecked="True"
+                                  Content="初始化数据目录并生成访问账号密码" FontSize="12" Foreground="#475569"/>
+                    </StackPanel>
 
                     <StackPanel Grid.Row="5" Margin="0,0,0,10">
                         <Button x:Name="DownloadBtn" Content="下载并安装" Style="{StaticResource PrimaryButton}"

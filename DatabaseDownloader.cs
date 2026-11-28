@@ -164,7 +164,7 @@ public static class DatabaseDownloader
                 {
                     await target.WriteAsync(buffer, 0, read, cancellationToken);
                     totalRead += read;
-                    var percent = asset.Size > 0 ? (double)totalRead / asset.Size : 0;
+                    var percent = asset.Size > 0 ? 0.8 * (double)totalRead / asset.Size : 0;
                     progress.Report((percent,
                         $"下载中 {totalRead / 1024 / 1024} MB" +
                         (asset.Size > 0 ? $" / {asset.Size / 1024 / 1024} MB" : "")));
@@ -180,9 +180,9 @@ public static class DatabaseDownloader
                     throw new Exception("文件校验失败，下载内容可能不完整，已中止安装。");
             }
 
-            progress.Report((1, "正在解压安装…"));
+            progress.Report((0.82, "正在解压安装…"));
             Directory.CreateDirectory(stage);
-            ZipFile.ExtractToDirectory(tempZip, stage);
+            await ExtractWithProgressAsync(tempZip, stage, progress, cancellationToken);
 
             var exeName = asset.Kind == DatabaseKind.MySQL ? "mysql.exe" : "psql.exe";
             var extracted = Directory.GetDirectories(stage)
@@ -206,6 +206,37 @@ public static class DatabaseDownloader
         {
             try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
             try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+        }
+    }
+
+    private static async Task ExtractWithProgressAsync(string zipPath, string targetDir,
+        IProgress<(double Percent, string Message)> progress, CancellationToken cancellationToken)
+    {
+        using var archive = ZipFile.OpenRead(zipPath);
+        var entries = archive.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
+        var total = Math.Max(1, entries.Count);
+        var done = 0;
+        foreach (var entry in entries)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fullPath = Path.GetFullPath(Path.Combine(targetDir, entry.FullName));
+            if (!fullPath.StartsWith(Path.GetFullPath(targetDir), StringComparison.OrdinalIgnoreCase))
+                throw new Exception("压缩包内包含非法路径，已中止解压。");
+            var dir = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            await using (var src = entry.Open())
+            await using (var dst = new FileStream(fullPath, FileMode.Create, FileAccess.Write,
+                             FileShare.None, 81920, true))
+            {
+                await src.CopyToAsync(dst, 81920, cancellationToken);
+            }
+            done++;
+            if (done % 5 == 0 || done == total)
+            {
+                progress.Report((0.82 + 0.17 * (double)done / total,
+                    $"解压中 {done}/{total} 个文件…"));
+                await Task.Yield(); // 让 UI 有机会重绘，避免卡死
+            }
         }
     }
 
